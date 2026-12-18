@@ -5,101 +5,46 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.example.nt118r12.R;
-import com.example.nt118r12.models.SellerProduct;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import com.example.nt118r12.Catalog;
 import com.example.nt118r12.MoneyUtil;
+import com.example.nt118r12.R;
+import com.example.nt118r12.models.Product;
+import java.util.List;
+import java.util.function.Consumer;
 
-public class SellerProductAdapter extends RecyclerView.Adapter<SellerProductAdapter.ViewHolder> {
-    private final List<SellerProduct> allProducts;
-    private final List<SellerProduct> shownProducts = new ArrayList<>();
-    private final OnProductActionListener listener;
+public class SellerProductAdapter extends RecyclerView.Adapter<SellerProductAdapter.Holder> {
+    private final List<Product> items;
+    private final Consumer<Product> edit, actions;
 
-    public interface OnProductActionListener {
-        void onEditClick(SellerProduct product);
-
-        void onDeleteClick(SellerProduct product);
+    public SellerProductAdapter(List<Product> items,Consumer<Product> edit,Consumer<Product> actions) {
+        this.items = items;
+        this.edit = edit;
+        this.actions = actions;
     }
 
-    public SellerProductAdapter(List<SellerProduct> products, OnProductActionListener listener) {
-        this.allProducts = products;
-        this.listener = listener;
-        filter(null, "");
-    }
-
-    public void filter(String status, String query) {
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        shownProducts.clear();
-        for (SellerProduct p : allProducts) {
-            boolean statusOk = status == null || status.equals(p.getStatus());
-            boolean nameOk = q.isEmpty() || p.getName().toLowerCase(Locale.ROOT).contains(q);
-            if (statusOk && nameOk) {
-                shownProducts.add(p);
-            }
-        }
-        notifyDataSetChanged();
-    }
-
-    private static String statusLabel(String status) {
-        if (status == null) return "";
-        switch (status) {
-            case "Active":
-                return "Đang bán";
-            case "Out of stock":
-                return "Hết hàng";
-            case "Hidden":
-                return "Đã ẩn";
-            default:
-                return status;
-        }
+    static class Holder extends RecyclerView.ViewHolder {
+        Holder(View row) { super(row); }
+        TextView text(int id) { return itemView.findViewById(id); }
     }
 
     @NonNull
-    @Override
-    public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_seller_product, parent, false);
-        return new ViewHolder(view);
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent,int type) {
+        return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_seller_product,parent,false));
     }
 
-    @Override
-    public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        SellerProduct product = shownProducts.get(position);
-        holder.tvName.setText(product.getName());
-        holder.tvPrice.setText(MoneyUtil.vnd(product.getPrice()));
-        holder.tvStatus.setText(statusLabel(product.getStatus()));
-        holder.tvStock.setText("Kho: " + product.getStock());
-        holder.ivEdit.setOnClickListener(v -> {
-            if (listener != null) listener.onEditClick(product);
-        });
-        holder.ivDelete.setOnClickListener(v -> {
-            if (listener != null) listener.onDeleteClick(product);
-        });
+    public void onBindViewHolder(@NonNull Holder h,int index) {
+        Product p = items.get(index);
+        h.text(R.id.tv_seller_product_name).setText(p.getName());
+        h.text(R.id.tv_seller_product_price).setText(MoneyUtil.vnd(p.getPrice()));
+        h.text(R.id.tv_seller_product_stock).setText("Kho: "+p.stockQuantity);
+        h.text(R.id.tv_seller_product_status).setText(p.isActive==0 ? "Đã ẩn" : p.stockQuantity==0 ? "Hết hàng" : "Đang bán");
+        Catalog.photo((ImageView)((ViewGroup)h.itemView).getChildAt(0),p);
+        h.itemView.setOnClickListener(v -> edit.accept(p));
+        h.itemView.findViewById(R.id.iv_seller_edit).setOnClickListener(v -> edit.accept(p));
+        h.itemView.findViewById(R.id.iv_seller_delete).setOnClickListener(v -> actions.accept(p));
     }
 
-    @Override
-    public int getItemCount() {
-        return shownProducts.size();
-    }
-
-    static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView tvName, tvPrice, tvStatus, tvStock;
-        ImageView ivEdit, ivDelete;
-
-        ViewHolder(@NonNull View itemView) {
-            super(itemView);
-            tvName = itemView.findViewById(R.id.tv_seller_product_name);
-            tvPrice = itemView.findViewById(R.id.tv_seller_product_price);
-            tvStatus = itemView.findViewById(R.id.tv_seller_product_status);
-            tvStock = itemView.findViewById(R.id.tv_seller_product_stock);
-            ivEdit = itemView.findViewById(R.id.iv_seller_edit);
-            ivDelete = itemView.findViewById(R.id.iv_seller_delete);
-        }
-    }
+    public int getItemCount() { return items.size(); }
 }

@@ -3,78 +3,64 @@ package com.example.nt118r12.adapters;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
+import com.example.nt118r12.Catalog;
+import com.example.nt118r12.MoneyUtil;
 import com.example.nt118r12.R;
 import com.example.nt118r12.models.CartItem;
-import com.example.nt118r12.MoneyUtil;
 import java.util.List;
+import java.util.Set;
 
-public class CartAdapter extends RecyclerView.Adapter<CartAdapter.CartViewHolder> {
-    private List<CartItem> cartItemList;
-    private OnQuantityChangeListener quantityChangeListener;
-
-    public interface OnQuantityChangeListener {
-        void onQuantityChanged();
+public class CartAdapter extends RecyclerView.Adapter<CartAdapter.Holder> {
+    public interface Listener {
+        void change(CartItem item, int quantity);
+        void select(CartItem item);
     }
 
-    public CartAdapter(List<CartItem> cartItemList, OnQuantityChangeListener listener) {
-        this.cartItemList = cartItemList;
-        this.quantityChangeListener = listener;
+    private final List<CartItem> rows;
+    private final Set<Long> excluded;
+    private final Listener listener;
+
+    public CartAdapter(List<CartItem> rows, Set<Long> excluded, Listener listener) {
+        this.rows = rows;
+        this.excluded = excluded;
+        this.listener = listener;
+    }
+
+    static class Holder extends RecyclerView.ViewHolder {
+        Holder(View view) { super(view); }
     }
 
     @NonNull
-    @Override
-    public CartViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_cart, parent, false);
-        return new CartViewHolder(view);
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent,int type) {
+        return new Holder(LayoutInflater.from(parent.getContext()).inflate(listener == null ?
+                R.layout.item_order_detail_product : R.layout.item_cart,parent,false));
     }
 
-    @Override
-    public void onBindViewHolder(@NonNull CartViewHolder holder, int position) {
-        CartItem item = cartItemList.get(position);
-        holder.tvName.setText(item.getProduct().getName());
-        holder.tvPrice.setText(MoneyUtil.vnd(item.getProduct().getPrice()));
-        holder.tvQuantity.setText(String.valueOf(item.getQuantity()));
-
-        holder.ivPlus.setOnClickListener(v -> {
-            item.setQuantity(item.getQuantity() + 1);
-            notifyItemChanged(position);
-            if (quantityChangeListener != null) {
-                quantityChangeListener.onQuantityChanged();
-            }
-        });
-
-        holder.ivMinus.setOnClickListener(v -> {
-            if (item.getQuantity() > 1) {
-                item.setQuantity(item.getQuantity() - 1);
-                notifyItemChanged(position);
-                if (quantityChangeListener != null) {
-                    quantityChangeListener.onQuantityChanged();
-                }
-            }
-        });
-    }
-
-    @Override
-    public int getItemCount() {
-        return cartItemList == null ? 0 : cartItemList.size();
-    }
-
-    static class CartViewHolder extends RecyclerView.ViewHolder {
-        ImageView ivProduct, ivPlus, ivMinus;
-        TextView tvName, tvPrice, tvQuantity;
-
-        public CartViewHolder(@NonNull View itemView) {
-            super(itemView);
-            ivProduct = itemView.findViewById(R.id.ivProduct);
-            ivPlus = itemView.findViewById(R.id.ivPlus);
-            ivMinus = itemView.findViewById(R.id.ivMinus);
-            tvName = itemView.findViewById(R.id.tvName);
-            tvPrice = itemView.findViewById(R.id.tvPrice);
-            tvQuantity = itemView.findViewById(R.id.tvQuantity);
+    public void onBindViewHolder(@NonNull Holder holder,int index) {
+        CartItem item = rows.get(index);
+        View row = holder.itemView;
+        if (listener == null) {
+            Catalog.photo(row.findViewById(R.id.iv_product_thumb),item.product());
+            ((TextView)row.findViewById(R.id.tv_product_name)).setText(item.name);
+            ((TextView)row.findViewById(R.id.tv_product_size)).setText("Cỡ "+item.size+" · "+item.shopName+(item.summary == null ? "" : "\n"+item.summary));
+            ((TextView)row.findViewById(R.id.tv_product_price)).setText(MoneyUtil.vnd(item.price));
+            ((TextView)row.findViewById(R.id.tv_product_quantity)).setText("×"+item.quantity);
+            return;
         }
+        boolean chosen = !excluded.contains(item.id);
+        Catalog.photo(row.findViewById(R.id.ivProduct),item.product());
+        String state = item.isActive==0 ? "Ngừng bán" : item.stockQuantity < item.quantity ? "Không đủ hàng" : item.shopName;
+        ((TextView)row.findViewById(R.id.tvName)).setText((chosen ? "✓ " : "")+"Cỡ "+item.size+" · "+item.name+" · "+state);
+        ((TextView)row.findViewById(R.id.tvPrice)).setText(MoneyUtil.vnd(item.price));
+        ((TextView)row.findViewById(R.id.tvQuantity)).setText(String.valueOf(item.quantity));
+        row.setOnClickListener(v -> listener.select(item));
+        row.setOnLongClickListener(v -> {listener.change(item,0); return true;});
+        row.findViewById(R.id.ivPlus).setOnClickListener(v -> listener.change(item,item.quantity+1));
+        row.findViewById(R.id.ivMinus).setOnClickListener(v -> listener.change(item,item.quantity-1));
     }
+
+    public int getItemCount() { return rows.size(); }
 }

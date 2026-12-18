@@ -1,185 +1,68 @@
-
 package com.example.nt118r12.adapters;
 
-import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-
 import androidx.annotation.NonNull;
-import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.example.nt118r12.R;
-import com.example.nt118r12.models.Order;
-
-import java.util.List;
+import com.example.nt118r12.Catalog;
 import com.example.nt118r12.MoneyUtil;
+import com.example.nt118r12.R;
+import com.example.nt118r12.models.CartItem;
+import com.example.nt118r12.models.Order;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
-public class OrderAdapter extends RecyclerView.Adapter<OrderAdapter.OrderViewHolder> {
+public class OrderAdapter extends RecyclerView.Adapter<OrderAdapter.Holder> {
+    private List<Order> orders = new ArrayList<>();
+    private final Consumer<Order> details, action;
 
-    public interface OnOrderActionListener {
-        void onAction(Order order);
+    public OrderAdapter(Consumer<Order> details,Consumer<Order> action) {
+        this.details = details;
+        this.action = action;
     }
 
-    private List<Order> orders;
-    private final OnOrderActionListener listener;
-
-    public OrderAdapter(List<Order> orders, OnOrderActionListener listener) {
-        this.orders = orders;
-        this.listener = listener;
-    }
-
-    public void setOrders(List<Order> orders) {
-        this.orders = orders;
+    public void setOrders(List<Order> rows) {
+        orders = rows;
         notifyDataSetChanged();
     }
 
+    static class Holder extends RecyclerView.ViewHolder {
+        Holder(View view) {super(view);}
+        TextView text(int id) {return itemView.findViewById(id);}
+    }
+
     @NonNull
-    @Override
-    public OrderViewHolder onCreateViewHolder(
-            @NonNull ViewGroup parent,
-            int viewType
-    ) {
-        View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_customer_order, parent, false);
-
-        return new OrderViewHolder(view);
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent,int type) {
+        return new Holder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_customer_order,parent,false));
     }
 
-    @Override
-    public void onBindViewHolder(
-            @NonNull OrderViewHolder holder,
-            int position
-    ) {
-        Order order = orders.get(position);
-
-        holder.tvOrderId.setText("Đơn #" + order.getId());
-        holder.tvOrderDate.setText(order.getDate());
-        holder.tvProductName.setText(order.getProductName());
-        holder.tvProductMeta.setText(order.getProductMeta());
-        holder.tvProductPrice.setText(formatPrice(order.getProductPrice()));
-        holder.tvTotal.setText(formatPrice(order.getTotal()));
-
-
-        if (order.getItemCount() > 1) {
-            holder.tvMoreItems.setVisibility(View.VISIBLE);
-            holder.tvMoreItems.setText(
-                    "+" + (order.getItemCount() - 1) + " sản phẩm khác"
-            );
-        } else {
-            holder.tvMoreItems.setVisibility(View.GONE);
-        }
-
-        String statusText;
-        String actionText;
-        boolean primaryAction;
-
-
-        switch (order.getStatus()) {
-            case Order.STATUS_SHIPPING:
-                statusText = "Đang giao";
-                actionText = "Xem chi tiết";
-                primaryAction = false;
-                break;
-
-            case Order.STATUS_DELIVERED:
-                statusText = "Đã giao";
-                actionText = "Mua lại";
-                primaryAction = true;
-                break;
-
-            case Order.STATUS_CANCELLED:
-                statusText = "Đã huỷ";
-                actionText = "Xem chi tiết";
-                primaryAction = false;
-                break;
-
-            case Order.STATUS_PENDING:
-            default:
-                statusText = "Chờ xác nhận";
-                actionText = "Xem chi tiết";
-                primaryAction = false;
-                break;
-        }
-
-
-        holder.tvStatus.setBackground(null);
-        holder.tvStatus.setText(statusText);
-        holder.tvStatus.setTextColor(Color.parseColor("#EF5538"));
-        holder.tvStatus.setPadding(0, 0, 0, 0);
-        holder.tvStatus.setElevation(0f);
-
-        holder.btnAction.setText(actionText);
-        holder.btnAction.setStateListAnimator(null);
-
-        if (primaryAction) {
-            holder.btnAction.setBackgroundResource(
-                    R.drawable.bg_btn_primary
-            );
-
-            holder.btnAction.setTextColor(
-                    ContextCompat.getColor(
-                            holder.itemView.getContext(),
-                            R.color.white
-                    )
-            );
-        } else {
-            holder.btnAction.setBackgroundResource(
-                    R.drawable.bg_btn_outline_primary
-            );
-
-            holder.btnAction.setTextColor(
-                    ContextCompat.getColor(
-                            holder.itemView.getContext(),
-                            R.color.primary
-                    )
-            );
-        }
-
-        holder.btnAction.setOnClickListener(v -> {
-            if (listener != null) {
-                listener.onAction(order);
-            }
-        });
+    public void onBindViewHolder(@NonNull Holder h,int index) {
+        Order order = orders.get(index);
+        CartItem first = order.items.get(0);
+        h.text(R.id.tvOrderId).setText("Đơn #"+order.id);
+        h.text(R.id.tvOrderDate).setText(Order.time(order.createdAt));
+        h.text(R.id.tvStatus).setText(order.label());
+        h.text(R.id.tvProductName).setText(first.name);
+        h.text(R.id.tvProductMeta).setText("Cỡ "+first.size+" · ×"+first.quantity+" · "+order.shopName);
+        h.text(R.id.tvProductPrice).setText(MoneyUtil.vnd(first.price));
+        h.text(R.id.tvTotal).setText(MoneyUtil.vnd(order.totalAmount));
+        Catalog.photo(h.itemView.findViewById(R.id.ivProduct),first.product());
+        int count = order.items.size()-1;
+        h.text(R.id.tvMoreItems).setVisibility(count>0 ? View.VISIBLE : View.GONE);
+        h.text(R.id.tvMoreItems).setText("+"+count+" mặt hàng khác");
+        boolean again = "COMPLETED".equals(order.status);
+        boolean primary = again || order.canPay();
+        TextView button = h.text(R.id.btnAction);
+        button.setText(order.canPay() ? "Thanh toán" : again ? "Mua lại" : "Xem chi tiết");
+        button.setBackgroundResource(primary ? R.drawable.bg_btn_primary : R.drawable.bg_btn_outline_primary);
+        button.setTextColor(ContextCompat.getColor(button.getContext(),primary ? R.color.white : R.color.primary));
+        h.itemView.setOnClickListener(v -> details.accept(order));
+        button.setOnClickListener(v -> action.accept(order));
     }
 
-    @Override
-    public int getItemCount() {
-        return orders == null ? 0 : orders.size();
-    }
-
-    private static String formatPrice(double price) {
-        return MoneyUtil.vnd(price);
-    }
-
-    static class OrderViewHolder extends RecyclerView.ViewHolder {
-
-        TextView tvOrderId;
-        TextView tvOrderDate;
-        TextView tvStatus;
-        TextView tvProductName;
-        TextView tvProductMeta;
-        TextView tvProductPrice;
-        TextView tvMoreItems;
-        TextView tvTotal;
-
-        AppCompatButton btnAction;
-
-        OrderViewHolder(@NonNull View itemView) {
-            super(itemView);
-
-            tvOrderId = itemView.findViewById(R.id.tvOrderId);
-            tvOrderDate = itemView.findViewById(R.id.tvOrderDate);
-            tvStatus = itemView.findViewById(R.id.tvStatus);
-            tvProductName = itemView.findViewById(R.id.tvProductName);
-            tvProductMeta = itemView.findViewById(R.id.tvProductMeta);
-            tvProductPrice = itemView.findViewById(R.id.tvProductPrice);
-            tvMoreItems = itemView.findViewById(R.id.tvMoreItems);
-            tvTotal = itemView.findViewById(R.id.tvTotal);
-            btnAction = itemView.findViewById(R.id.btnAction);
-        }
-    }
+    public int getItemCount() {return orders.size();}
 }

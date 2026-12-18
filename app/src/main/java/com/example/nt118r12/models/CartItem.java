@@ -1,27 +1,31 @@
 package com.example.nt118r12.models;
 
 public class CartItem {
-    private Product product;
-    private int quantity;
+    public long id, productId, sellerId, price;
+    public int quantity, stockQuantity, isActive;
+    public String name, categoryName, imageUrl, size, sizes, shopName;
+    public transient String summary;
+    public Integer reviewRating;
+    public String reviewText, reviewedAt;
 
-    public CartItem(Product product, int quantity) {
-        this.product = product;
-        this.quantity = quantity;
+    public Product product() {
+        Product p = new Product(name, price, false);
+        p.id = productId;
+        p.categoryName = categoryName;
+        p.imageUrl = imageUrl;
+        p.sizes = sizes;
+        return p;
     }
 
-    public Product getProduct() {
-        return product;
-    }
+    public static final class Selection {
+        public final long productId;
+        public final String size;
+        public final int quantity;
 
-    public void setProduct(Product product) {
-        this.product = product;
-    }
-
-    public int getQuantity() {
-        return quantity;
-    }
-
-    public void setQuantity(int quantity) {
-        this.quantity = quantity;
+        public Selection(long id, String size, int quantity) {
+            productId = id;
+            this.size = size;
+            this.quantity = quantity;
+        }
     }
 }

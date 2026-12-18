@@ -7,7 +7,7 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.activity.ComponentActivity;
-import android.widget.Button;
+
 
 public class LoginActivity extends ComponentActivity {
 
@@ -21,7 +21,6 @@ public class LoginActivity extends ComponentActivity {
         ImageView btnBack = findViewById(R.id.btnBack);
         ImageView ivTogglePassword = findViewById(R.id.ivTogglePassword);
         EditText etPassword = findViewById(R.id.etPassword);
-        Button btnLoginSubmit = findViewById(R.id.btnLoginSubmit);
         TextView tvRegisterLink = findViewById(R.id.tvRegisterLink);
 
         btnBack.setOnClickListener(v -> finish());
@@ -38,11 +37,7 @@ public class LoginActivity extends ComponentActivity {
             etPassword.setSelection(etPassword.getText().length());
         });
 
-        btnLoginSubmit.setOnClickListener(v -> {
-            Intent intent = new Intent(LoginActivity.this, MainActivity.class);
-            intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
-        });
+        AuthForm.bind(this, false);
 
         tvRegisterLink.setOnClickListener(v -> {
             Intent intent = new Intent(LoginActivity.this, RegisterActivity.class);

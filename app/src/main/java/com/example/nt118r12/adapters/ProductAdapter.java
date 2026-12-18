@@ -7,68 +7,74 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
+import com.example.nt118r12.Catalog;
+import com.example.nt118r12.MoneyUtil;
 import com.example.nt118r12.R;
 import com.example.nt118r12.models.Product;
-import com.example.nt118r12.MoneyUtil;
 import java.util.List;
+import java.util.function.Consumer;
 
-public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.ProductViewHolder> {
-    private List<Product> productList;
-    private boolean isHorizontal;
-    private OnItemClickListener listener;
+public class ProductAdapter extends RecyclerView.Adapter<ProductAdapter.Holder> {
+    protected final List<Product> items;
+    private final int layout;
+    private final Consumer<Product> favorite;
 
-    public interface OnItemClickListener {
-        void onAddClick(Product product);
+    public ProductAdapter(List<Product> items, int layout, Consumer<Product> favorite) {
+        this.items = items;
+        this.layout = layout;
+        this.favorite = favorite;
     }
 
-    public ProductAdapter(List<Product> productList, boolean isHorizontal, OnItemClickListener listener) {
-        this.productList = productList;
-        this.isHorizontal = isHorizontal;
-        this.listener = listener;
+    public static class Holder extends RecyclerView.ViewHolder {
+        Holder(View row) { super(row); }
     }
 
     @NonNull
     @Override
-    public ProductViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        int layoutId = isHorizontal ? R.layout.item_product_horizontal : R.layout.item_product_vertical;
-        View view = LayoutInflater.from(parent.getContext()).inflate(layoutId, parent, false);
-        return new ProductViewHolder(view);
+    public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+        return new Holder(LayoutInflater.from(parent.getContext()).inflate(layout, parent, false));
     }
 
     @Override
-    public void onBindViewHolder(@NonNull ProductViewHolder holder, int position) {
-        Product product = productList.get(position);
-        holder.tvName.setText(product.getName());
-        holder.tvPrice.setText(MoneyUtil.vnd(product.getPrice()));
-
-        if(holder.ivProduct != null) holder.ivProduct.setImageResource(R.layout.item_product_horizontal == R.layout.item_product_horizontal ? R.drawable.placeholder_shoe : R.drawable.placeholder_shoe); // dummy logic
-
-        if (holder.ivAdd != null) {
-            holder.ivAdd.setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onAddClick(product);
-                }
+    public void onBindViewHolder(@NonNull Holder holder, int position) {
+        Product p = items.get(position);
+        View row = holder.itemView;
+        row.setOnClickListener(v -> Catalog.open(v.getContext(), p));
+        if (layout == R.layout.item_wishlist_product) {
+            bind(row, p, R.id.tv_name, R.id.tv_price, R.id.iv_product);
+            TextView quantity = row.findViewById(R.id.tv_quantity);
+            p.quantity = Math.min(Math.max(1, p.quantity), p.stockQuantity);
+            quantity.setText(String.valueOf(p.quantity));
+            row.findViewById(R.id.tv_plus).setOnClickListener(v -> {
+                if (p.quantity < p.stockQuantity) quantity.setText(String.valueOf(++p.quantity));
             });
+            row.findViewById(R.id.tv_minus).setOnClickListener(v -> {
+                if (p.quantity > 1) quantity.setText(String.valueOf(--p.quantity));
+                else favorite.accept(p);
+            });
+            row.setOnLongClickListener(v -> {
+                favorite.accept(p);
+                return true;
+            });
+        } else {
+            bind(row, p, R.id.tvName, R.id.tvPrice, R.id.ivProduct);
+            actions(row, p, R.id.ivFavorite, R.id.ivAdd);
         }
+    }
+
+    protected void bind(View row, Product p, int name, int price, int image) {
+        ((TextView) row.findViewById(name)).setText(p.getName());
+        ((TextView) row.findViewById(price)).setText(MoneyUtil.vnd(p.getPrice()));
+        Catalog.photo(row.findViewById(image), p);
+    }
+
+    protected void actions(View row, Product p, int heart, int plus) {
+        ImageView icon = row.findViewById(heart);
+        Catalog.heart(icon, p);
+        icon.setOnClickListener(v -> favorite.accept(p));
+        row.findViewById(plus).setOnClickListener(v -> com.example.nt118r12.CartOptions.quick(v,p));
     }
 
     @Override
-    public int getItemCount() {
-        return productList == null ? 0 : productList.size();
-    }
-
-    static class ProductViewHolder extends RecyclerView.ViewHolder {
-        ImageView ivProduct;
-        ImageView ivAdd;
-        TextView tvName;
-        TextView tvPrice;
-
-        public ProductViewHolder(@NonNull View itemView) {
-            super(itemView);
-            ivProduct = itemView.findViewById(R.id.ivProduct);
-            ivAdd = itemView.findViewById(R.id.ivAdd);
-            tvName = itemView.findViewById(R.id.tvName);
-            tvPrice = itemView.findViewById(R.id.tvPrice);
-        }
-    }
+    public int getItemCount() { return items.size(); }
 }

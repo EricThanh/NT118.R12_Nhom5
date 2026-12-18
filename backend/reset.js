@@ -1,0 +1,7 @@
+const fs = require('node:fs')
+const { file } = require('./config')
+const open = require('./database')
+if (process.env.NODE_ENV === 'production') throw new Error('Không đặt lại dữ liệu sản xuất')
+for (const suffix of ['', '-journal', '-wal', '-shm', '.sessions', '.sessions.tmp']) fs.rmSync(file + suffix, { force: true })
+open(file).close()
+console.log('Đã tạo lại dữ liệu mẫu.')

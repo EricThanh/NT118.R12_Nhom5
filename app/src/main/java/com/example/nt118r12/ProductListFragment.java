@@ -1,101 +1,60 @@
 package com.example.nt118r12;
 
-import android.content.Intent;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
-import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.EditText;
+import android.widget.PopupMenu;
 import android.widget.TextView;
-import android.widget.Toast;
-
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
-import com.example.nt118r12.adapters.ProductGridAdapter;
-import com.example.nt118r12.models.Product;
+public class ProductListFragment extends CatalogFragment {
+    static final String[] SORTS = {"newest","popular","best","priceAsc","priceDesc"};
+    static final String[] LABELS = {"Mới nhất","Phổ biến","Bán chạy","Giá tăng","Giá giảm"};
 
-import java.util.ArrayList;
-import java.util.List;
+    public ProductListFragment() { super(R.layout.fragment_product_list); }
 
-public class ProductListFragment extends Fragment {
-    private ProductGridAdapter adapter;
-    private TextView tvItemsFound;
-    private EditText etSearch;
-
-    @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        View view = inflater.inflate(R.layout.fragment_product_list, container, false);
-
-        tvItemsFound = view.findViewById(R.id.tv_items_found);
-        etSearch = view.findViewById(R.id.et_search_products);
-
-        List<Product> products = new ArrayList<>();
-        products.add(new Product("Nike Air Max 270", 4000000.0, 5, false));
-        products.add(new Product("Nike React Miler", 3250000.0, 3, true));
-        products.add(new Product("Nike Air Force 1 '07", 2750000.0, 6, false));
-        products.add(new Product("Nike Free Metcon 4", 3000000.0, 4, false));
-        products.add(new Product("Nike Blazer Mid '77", 2625000.0, 2, false));
-        products.add(new Product("Nike Pegasus 40", 3500000.0, 7, true));
-        products.add(new Product("Nike Invincible 3", 4500000.0, 3, false));
-        products.add(new Product("Nike Dunk Low Retro", 2875000.0, 4, false));
-
-        RecyclerView rvGrid = view.findViewById(R.id.rv_products_grid);
-        rvGrid.setLayoutManager(new GridLayoutManager(requireContext(), 2));
-
-        adapter = new ProductGridAdapter(products, new ProductGridAdapter.OnProductClickListener() {
-            @Override
-            public void onProductClick(Product product) {
-                Intent intent = new Intent(requireContext(), ProductDetailActivity.class);
-                intent.putExtra(ProductDetailActivity.PRODUCT_EXTRA, product);
-                startActivity(intent);
-            }
-
-            @Override
-            public void onFavoriteClick(Product product, int position) {
-                String msg = product.isFavorite() ? "Đã thêm vào yêu thích" : "Đã bỏ khỏi yêu thích";
-                Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
-            }
-
-            @Override
-            public void onAddToCartClick(Product product) {
-                Toast.makeText(requireContext(), "Đã thêm " + product.getName() + " vào giỏ hàng", Toast.LENGTH_SHORT).show();
-            }
+    public void onViewCreated(@NonNull View root, Bundle state) {
+        setup(root,R.id.rv_products_grid,R.id.tv_items_found,R.layout.item_product_grid,
+                new GridLayoutManager(requireContext(),2));
+        watch(root.findViewById(R.id.et_search_products));
+        root.findViewById(R.id.btn_filter).setOnClickListener(v ->
+                FilterSortBottomSheet.show(this, query, filters -> {
+                    query.clear();
+                    query.putAll(filters);
+                    sortLabel(root);
+                    reload();
+                }));
+        sortLabel(root);
+        root.findViewById(R.id.layout_sort).setOnClickListener(v -> {
+            PopupMenu menu = new PopupMenu(requireContext(), v);
+            for (int i = 0; i < SORTS.length; i++) menu.getMenu().add(0,i,0,LABELS[i]);
+            menu.getMenu().add(0,SORTS.length,0,"Đã xem gần đây");
+            menu.setOnMenuItemClickListener(item -> {
+                int index = item.getItemId();
+                if (index == SORTS.length) {
+                    query.put("scope","history");
+                    query.remove("sort");
+                } else {
+                    query.remove("scope");
+                    query.put("sort",SORTS[index]);
+                }
+                sortLabel(root);
+                reload();
+                return true;
+            });
+            menu.show();
         });
-        rvGrid.setAdapter(adapter);
-        updateItemsCount();
-
-        etSearch.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                adapter.filter(s.toString());
-                updateItemsCount();
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {}
-        });
-
-        view.findViewById(R.id.btn_filter).setOnClickListener(v -> {
-            FilterSortBottomSheet.show(requireContext());
-        });
-
-        view.findViewById(R.id.layout_sort).setOnClickListener(v ->
-                Toast.makeText(requireContext(), "Tính năng sắp xếp sẽ sớm có", Toast.LENGTH_SHORT).show());
-
-        return view;
     }
 
-    private void updateItemsCount() {
-        tvItemsFound.setText(adapter.getFilteredCount() + " sản phẩm");
+    private void sortLabel(View root) {
+        TextView label = root.findViewById(R.id.tv_sort_by);
+        int i = java.util.Arrays.asList(SORTS).indexOf(query.get("sort"));
+        label.setText("history".equals(query.get("scope")) ? "Đã xem gần đây" : "Sắp xếp: " + LABELS[Math.max(0,i)]);
+    }
+
+    @Override
+    void loaded(int count) {
+        showStatus(count == 0 ? "Không có sản phẩm" : count + " sản phẩm");
     }
 }

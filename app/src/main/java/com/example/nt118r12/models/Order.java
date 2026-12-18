@@ -1,64 +1,47 @@
 package com.example.nt118r12.models;
 
-import java.io.Serializable;
+import java.text.SimpleDateFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 
-public class Order implements Serializable {
+public class Order {
+    public long id, sellerId, totalAmount, discount;
+    public String createdAt, completedAt, paymentMethod, status, shopName, code;
+    public String recipientName, recipientPhone, addressText;
+    public boolean paid, canCancel;
+    public String buyerName, nextStatus;
 
-    public static final int STATUS_PENDING = 0;
-    public static final int STATUS_SHIPPING = 1;
-    public static final int STATUS_DELIVERED = 2;
-    public static final int STATUS_CANCELLED = 3;
+    public String actionLabel() {
+        if ("CONFIRMED".equals(nextStatus)) return "Xác nhận";
+        if ("SHIPPING".equals(nextStatus)) return "Giao hàng";
+        if ("COMPLETED".equals(nextStatus)) return "Hoàn thành";
+        return canPay() ? "Chờ thanh toán" : label();
+    }
+    public List<CartItem> items;
 
-    private final String id;
-    private final String date;
-    private final String productName;
-    private final String productMeta;
-    private final double productPrice;
-    private final int itemCount;
-    private final double total;
-    private final int status;
-
-    public Order(String id, String date, String productName, String productMeta,
-                 double productPrice, int itemCount, double total, int status) {
-        this.id = id;
-        this.date = date;
-        this.productName = productName;
-        this.productMeta = productMeta;
-        this.productPrice = productPrice;
-        this.itemCount = itemCount;
-        this.total = total;
-        this.status = status;
+    public String label() {
+        switch (status) {
+            case "CONFIRMED": return "Đã xác nhận";
+            case "SHIPPING": return "Đang giao";
+            case "COMPLETED": return "Đã giao";
+            case "CANCELLED": return "Đã hủy";
+            default: return "Chờ xác nhận";
+        }
     }
 
-    public String getId() {
-        return id;
+    public boolean canPay() {
+        return "ONLINE_DEMO".equals(paymentMethod) && "PENDING".equals(status);
     }
 
-    public String getDate() {
-        return date;
-    }
-
-    public String getProductName() {
-        return productName;
-    }
-
-    public String getProductMeta() {
-        return productMeta;
-    }
-
-    public double getProductPrice() {
-        return productPrice;
-    }
-
-    public int getItemCount() {
-        return itemCount;
-    }
-
-    public double getTotal() {
-        return total;
-    }
-
-    public int getStatus() {
-        return status;
+    public static String time(String utc) {
+        if (utc == null) return "";
+        SimpleDateFormat parser = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",Locale.ROOT);
+        parser.setTimeZone(TimeZone.getTimeZone("UTC"));
+        try {
+            return new SimpleDateFormat("dd/MM/yyyy HH:mm",Locale.ROOT).format(parser.parse(utc));
+        } catch (java.text.ParseException e) {
+            return "";
+        }
     }
 }

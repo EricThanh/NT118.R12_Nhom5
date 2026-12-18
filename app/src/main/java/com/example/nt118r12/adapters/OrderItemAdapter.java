@@ -9,15 +9,15 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.nt118r12.R;
-import com.example.nt118r12.models.OrderItem;
+import com.example.nt118r12.models.CartItem;
 
 import java.util.List;
 import com.example.nt118r12.MoneyUtil;
 
 public class OrderItemAdapter extends RecyclerView.Adapter<OrderItemAdapter.ViewHolder> {
-    private final List<OrderItem> items;
+    private final List<CartItem> items;
 
-    public OrderItemAdapter(List<OrderItem> items) {
+    public OrderItemAdapter(List<CartItem> items) {
         this.items = items;
     }
 
@@ -30,11 +30,12 @@ public class OrderItemAdapter extends RecyclerView.Adapter<OrderItemAdapter.View
 
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-        OrderItem item = items.get(position);
-        holder.tvName.setText(item.getProductName());
-        holder.tvSize.setText("Kích cỡ: " + item.getSize());
-        holder.tvPrice.setText(MoneyUtil.vnd(item.getPrice()));
-        holder.tvQuantity.setText("x" + item.getQuantity());
+        CartItem item = items.get(position);
+        holder.tvName.setText(item.name);
+        com.example.nt118r12.Catalog.photo(holder.itemView.findViewById(R.id.iv_product_thumb),item.product());
+        holder.tvSize.setText("Kích cỡ: " + item.size);
+        holder.tvPrice.setText(MoneyUtil.vnd(item.price));
+        holder.tvQuantity.setText("x" + item.quantity);
     }
 
     @Override

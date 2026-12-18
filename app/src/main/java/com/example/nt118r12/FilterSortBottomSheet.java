@@ -1,53 +1,77 @@
 package com.example.nt118r12;
 
-import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.FrameLayout;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
-
 import androidx.appcompat.widget.AppCompatButton;
 import androidx.core.content.ContextCompat;
-
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
+import androidx.lifecycle.LifecycleOwner;
+import com.example.nt118r12.network.Api;
+import com.example.nt118r12.network.ApiCallback;
+import com.example.nt118r12.network.Network;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.slider.RangeSlider;
-
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import retrofit2.Call;
 
-public class FilterSortBottomSheet {
-
-    private static final float DEFAULT_MIN_PRICE = 50f;
-    private static final float DEFAULT_MAX_PRICE = 250f;
-
-    private final Context context;
+public final class FilterSortBottomSheet {
     private final BottomSheetDialog dialog;
     private final View view;
+    private final Api api;
+    private final AppCompatButton apply;
+    private final RangeSlider price;
+    private final Map<String,String> filters;
+    private final Map<String,List<String>> groups = new LinkedHashMap<>();
+    private final Set<String> sizes = new LinkedHashSet<>();
+    private final List<TextView> chips = new ArrayList<>();
+    private final int[] categories = {R.id.chipCatRunning,R.id.chipCatLifestyle,R.id.chipCatBasketball,R.id.chipCatTraining};
+    private final int[] sorts = {R.id.chipSortNewest,R.id.chipSortPopular,R.id.chipSortBestSeller,R.id.chipSortPriceAsc,R.id.chipSortPriceDesc};
+    private final Runnable count = this::count;
+    private Call<Api.Page> preview;
 
-    private final List<TextView> sortChips = new ArrayList<>();
-    private final List<TextView> categoryChips = new ArrayList<>();
-    private final List<TextView> sizeChips = new ArrayList<>();
-    private final Set<TextView> selectedSizes = new HashSet<>();
-    private final List<FrameLayout> swatches = new ArrayList<>();
-
-    private RangeSlider sliderPrice;
-    private TextView tvPriceMin, tvPriceMax;
-    private AppCompatButton btnApply;
-
-    public static void show(Context context) {
-        new FilterSortBottomSheet(context).dialog.show();
+    static void show(Fragment fragment, Map<String,String> filters, Consumer<Map<String,String>> accept) {
+        View root = fragment.requireView();
+        Api api = Network.get(root.getContext()).api;
+        Catalog.request(fragment.getViewLifecycleOwner(),root,api.categories(), data -> {
+            if (fragment.isResumed()) new FilterSortBottomSheet(fragment, filters, accept, data);
+        }, () -> {}, () -> {
+            if (fragment.getView() == root) show(fragment,filters,accept);
+        });
     }
 
-    private FilterSortBottomSheet(Context context) {
-        this.context = context;
-        dialog = new BottomSheetDialog(context);
-        view = LayoutInflater.from(context).inflate(R.layout.bottom_sheet_filter_sort, null);
+    private FilterSortBottomSheet(Fragment fragment, Map<String,String> initial,
+                                  Consumer<Map<String,String>> accept, List<Api.Category> data) {
+        filters = new HashMap<>(initial);
+        for (Api.Category category : data) groups.put(category.group,category.sizes);
+        if (filters.containsKey("size")) sizes.addAll(Arrays.asList(filters.get("size").split(",")));
+        api = Network.get(fragment.requireContext()).api;
+        dialog = new BottomSheetDialog(fragment.requireContext());
+        view = LayoutInflater.from(fragment.requireContext()).inflate(R.layout.bottom_sheet_filter_sort,null);
         dialog.setContentView(view);
-
+        LifecycleOwner owner = fragment.getViewLifecycleOwner();
+        LifecycleEventObserver observer = (source, event) -> {
+            if (event == Lifecycle.Event.ON_DESTROY) dialog.dismiss();
+        };
+        owner.getLifecycle().addObserver(observer);
+        dialog.setOnDismissListener(d -> {
+            owner.getLifecycle().removeObserver(observer);
+            view.removeCallbacks(count);
+            if (preview != null) preview.cancel();
+        });
         dialog.setOnShowListener(d -> {
             View sheet = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
             if (sheet != null) {
@@ -57,131 +81,121 @@ public class FilterSortBottomSheet {
                 behavior.setState(BottomSheetBehavior.STATE_EXPANDED);
             }
         });
-
-        setupSort();
-        setupPrice();
-        setupCategories();
-        setupSizes();
-        setupColors();
-
-        view.findViewById(R.id.tvReset).setOnClickListener(v -> reset());
-
-        btnApply = view.findViewById(R.id.btnApplyFilter);
-        btnApply.setOnClickListener(v -> {
-            Toast.makeText(context, "Đã áp dụng bộ lọc", Toast.LENGTH_SHORT).show();
+        apply = view.findViewById(R.id.btnApplyFilter);
+        apply.setElevation(0);
+        apply.setStateListAnimator(null);
+        apply.setOnClickListener(v -> {
             dialog.dismiss();
+            accept.accept(new HashMap<>(filters));
         });
-        updateResultCount();
-    }
-
-    private void setupSort() {
-        int[] ids = {R.id.chipSortPopular, R.id.chipSortBestSeller, R.id.chipSortPriceAsc,
-                R.id.chipSortPriceDesc, R.id.chipSortNewest};
-        for (int id : ids) {
-            TextView chip = view.findViewById(id);
-            sortChips.add(chip);
-            chip.setOnClickListener(v -> selectSingle(sortChips, chip));
+        price = view.findViewById(R.id.sliderPrice);
+        price.setValues(Float.parseFloat(filters.getOrDefault("minPrice","0")),
+                Float.parseFloat(filters.getOrDefault("maxPrice",String.valueOf(price.getValueTo()))));
+        price.addOnChangeListener((slider,value,fromUser) -> priceChanged());
+        LinearLayout row = (LinearLayout) view.findViewById(R.id.chipSize39).getParent();
+        LinearLayout panel = (LinearLayout) row.getParent();
+        ViewGroup colors = (ViewGroup) view.findViewById(R.id.swatchBlack).getParent();
+        panel.getChildAt(panel.indexOfChild(colors)-1).setVisibility(View.GONE);
+        colors.setVisibility(View.GONE);
+        LinearLayout more = new LinearLayout(view.getContext());
+        more.setLayoutParams(new LinearLayout.LayoutParams(row.getLayoutParams()));
+        panel.addView(more,panel.indexOfChild(row)+1);
+        for (int i=0;i<row.getChildCount();i++) chips.add((TextView)row.getChildAt(i));
+        for (int i=0;i<4;i++) {
+            TextView chip = new TextView(view.getContext());
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,chips.get(0).getTextSize());
+            chip.setTypeface(chips.get(0).getTypeface());
+            more.addView(chip,new LinearLayout.LayoutParams((LinearLayout.LayoutParams)chips.get(0).getLayoutParams()));
+            chips.add(chip);
         }
-    }
-
-    private void setupPrice() {
-        sliderPrice = view.findViewById(R.id.sliderPrice);
-        tvPriceMin = view.findViewById(R.id.tvPriceMin);
-        tvPriceMax = view.findViewById(R.id.tvPriceMax);
-        sliderPrice.addOnChangeListener((slider, value, fromUser) -> {
-            List<Float> values = slider.getValues();
-            tvPriceMin.setText(formatPrice(values.get(0)));
-            tvPriceMax.setText(formatPrice(values.get(1)));
-            updateResultCount();
-        });
-    }
-
-    private void setupCategories() {
-        int[] ids = {R.id.chipCatRunning, R.id.chipCatLifestyle, R.id.chipCatBasketball, R.id.chipCatTraining};
-        for (int id : ids) {
-            TextView chip = view.findViewById(id);
-            categoryChips.add(chip);
+        int index = 0;
+        for (String group : groups.keySet()) {
+            TextView chip = view.findViewById(categories[index++]);
+            chip.setText(group);
             chip.setOnClickListener(v -> {
-                selectSingle(categoryChips, chip);
-                updateResultCount();
+                if (group.equals(filters.get("group"))) filters.remove("group");
+                else filters.put("group",group);
+                sizes.clear();
+                refresh();
             });
         }
-    }
-
-    private void setupSizes() {
-        int[] ids = {R.id.chipSize39, R.id.chipSize40, R.id.chipSize41, R.id.chipSize42, R.id.chipSize43};
-        for (int id : ids) {
-            TextView chip = view.findViewById(id);
-            sizeChips.add(chip);
-            chip.setOnClickListener(v -> {
-                if (selectedSizes.contains(chip)) {
-                    selectedSizes.remove(chip);
-                    setChipSelected(chip, false);
-                } else {
-                    selectedSizes.add(chip);
-                    setChipSelected(chip, true);
-                }
-                updateResultCount();
+        for (int i=0;i<sorts.length;i++) {
+            String key = ProductListFragment.SORTS[i];
+            view.findViewById(sorts[i]).setOnClickListener(v -> {
+                filters.put("sort",key);
+                filters.remove("scope");
+                refresh();
             });
         }
-
-        selectedSizes.add(view.findViewById(R.id.chipSize41));
-        selectedSizes.add(view.findViewById(R.id.chipSize42));
+        view.findViewById(R.id.tvReset).setOnClickListener(v -> {
+            String q = filters.get("q");
+            filters.clear();
+            if (q != null) filters.put("q",q);
+            sizes.clear();
+            price.setValues(price.getValueFrom(),price.getValueTo());
+            refresh();
+        });
+        dialog.show();
+        refresh();
     }
 
-    private void setupColors() {
-        int[] ids = {R.id.swatchBlack, R.id.swatchWhite, R.id.swatchGray, R.id.swatchBlue,
-                R.id.swatchRed, R.id.swatchBeige};
-        for (int id : ids) {
-            FrameLayout swatch = view.findViewById(id);
-            swatches.add(swatch);
-            swatch.setOnClickListener(v -> selectSwatch(swatch));
+    private void refresh() {
+        for (int id : categories) {
+            TextView chip = view.findViewById(id);
+            paint(chip,chip.getText().toString().equals(filters.get("group")));
         }
-    }
-
-    private void selectSwatch(FrameLayout selected) {
-        for (FrameLayout swatch : swatches) {
-            swatch.setBackgroundResource(swatch == selected
-                    ? R.drawable.bg_swatch_ring_selected
-                    : R.drawable.bg_swatch_ring_unselected);
+        for (int i=0;i<sorts.length;i++)
+            paint(view.findViewById(sorts[i]),ProductListFragment.SORTS[i].equals(filters.getOrDefault("sort","newest")));
+        List<String> available = groups.get(filters.getOrDefault("group","Giày"));
+        ((View)chips.get(5).getParent()).setVisibility(available.size()>5 ? View.VISIBLE : View.GONE);
+        for (int i=0;i<chips.size();i++) {
+            TextView chip = chips.get(i);
+            chip.setVisibility(i<available.size() ? View.VISIBLE : View.GONE);
+            if (i>=available.size()) continue;
+            String size = available.get(i);
+            chip.setText(size);
+            paint(chip,sizes.contains(size));
+            chip.setOnClickListener(v -> {
+                if (!sizes.add(size)) sizes.remove(size);
+                refresh();
+            });
         }
-        updateResultCount();
+        if (sizes.isEmpty()) filters.remove("size");
+        else filters.put("size",android.text.TextUtils.join(",",sizes));
+        priceChanged();
     }
 
-    private void reset() {
-        selectSingle(sortChips, sortChips.get(0));
-        selectSingle(categoryChips, categoryChips.get(0));
-        selectedSizes.clear();
-        for (TextView chip : sizeChips) {
-            setChipSelected(chip, false);
-        }
-        selectSwatch(swatches.get(0));
-        sliderPrice.setValues(DEFAULT_MIN_PRICE, DEFAULT_MAX_PRICE);
-        updateResultCount();
-    }
-
-    private void selectSingle(List<TextView> group, TextView selected) {
-        for (TextView chip : group) {
-            setChipSelected(chip, chip == selected);
-        }
-    }
-
-    private void setChipSelected(TextView chip, boolean selected) {
+    private void paint(TextView chip, boolean selected) {
         chip.setBackgroundResource(selected ? R.drawable.bg_chip_selected : R.drawable.bg_chip_unselected);
-        chip.setTextColor(ContextCompat.getColor(context, selected ? R.color.white : R.color.text_primary));
+        chip.setTextColor(ContextCompat.getColor(view.getContext(),selected ? R.color.white : R.color.text_primary));
     }
 
-    private void updateResultCount() {
-        if (btnApply == null || sliderPrice == null) {
-            return;
-        }
-        List<Float> values = sliderPrice.getValues();
-        float range = values.get(1) - values.get(0);
-        int count = Math.max(1, Math.round(range / 20f) + selectedSizes.size());
-        btnApply.setText("Hiển thị " + count + " kết quả");
+    private void priceChanged() {
+        int min = Math.round(price.getValues().get(0));
+        int max = Math.round(price.getValues().get(1));
+        ((TextView)view.findViewById(R.id.tvPriceMin)).setText(MoneyUtil.vnd(min));
+        ((TextView)view.findViewById(R.id.tvPriceMax)).setText(MoneyUtil.vnd(max));
+        if (min == 0) filters.remove("minPrice");
+        else filters.put("minPrice",String.valueOf(min));
+        if (max == price.getValueTo()) filters.remove("maxPrice");
+        else filters.put("maxPrice",String.valueOf(max));
+        if (preview != null) preview.cancel();
+        view.removeCallbacks(count);
+        apply.setText("Áp dụng");
+        view.postDelayed(count,250);
     }
 
-    private static String formatPrice(float value) {
-        return MoneyUtil.vnd(value);
+    private void count() {
+        if (!dialog.isShowing()) return;
+        Map<String,String> params = new HashMap<>(filters);
+        params.put("limit","1");
+        preview = api.products(params);
+        preview.enqueue(new ApiCallback<Api.Page>(view,this::count) {
+            @Override
+            protected void success(Api.Page result) {
+                apply.setText("Hiển thị " + result.total + " kết quả");
+            }
+        });
     }
 }

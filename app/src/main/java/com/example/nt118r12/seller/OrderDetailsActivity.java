@@ -1,106 +1,70 @@
 package com.example.nt118r12.seller;
 
 import android.os.Bundle;
-import android.widget.ImageView;
+import android.view.View;
 import android.widget.TextView;
-import android.widget.Toast;
-
-import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.RecyclerView;
-
+import com.example.nt118r12.AccountDialog;
+import com.example.nt118r12.MoneyUtil;
 import com.example.nt118r12.R;
 import com.example.nt118r12.adapters.OrderItemAdapter;
-import com.example.nt118r12.models.OrderItem;
-import com.example.nt118r12.models.SellerOrder;
+import com.example.nt118r12.models.Order;
 
-import java.util.ArrayList;
-import java.util.List;
-import com.example.nt118r12.MoneyUtil;
-
-public class OrderDetailsActivity extends AppCompatActivity {
+public class OrderDetailsActivity extends SellerScreen {
     public static final String EXTRA_ORDER = "EXTRA_ORDER";
-
-    private TextView tvToolbarTitle;
-    private TextView tvOrderStatus;
-    private TextView tvPlacedDate;
-    private TextView tvBuyerName;
-    private TextView tvBuyerPhone;
-    private TextView tvShippingAddress;
-    private TextView tvPaymentMethod;
-    private TextView tvShippingFee;
-    private TextView tvTotalAmount;
-    private TextView tvItemsCountTitle;
-    private RecyclerView rvOrderItems;
+    private TextView title,confirm,reject;
+    private View content;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_order_details);
-        SellerUi.applyLightStatusBar(this);
-
-        initViews();
-        setupToolbar();
-        bindData();
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setup(R.layout.activity_order_details,0);
+        title = findViewById(R.id.tv_toolbar_title);
+        confirm = findViewById(R.id.btn_confirm);
+        reject = findViewById(R.id.btn_reject);
+        content = (View)findViewById(R.id.tv_placed_date).getParent().getParent();
+        content.setVisibility(View.INVISIBLE);
+        findViewById(R.id.btn_back).setOnClickListener(v -> finish());
+        ((View)findViewById(R.id.tv_shipping_fee).getParent()).setVisibility(View.GONE);
     }
 
-    private void initViews() {
-        tvToolbarTitle = findViewById(R.id.tv_toolbar_title);
-        tvOrderStatus = findViewById(R.id.tv_order_status);
-        tvPlacedDate = findViewById(R.id.tv_placed_date);
-        tvBuyerName = findViewById(R.id.tv_buyer_name);
-        tvBuyerPhone = findViewById(R.id.tv_buyer_phone);
-        tvShippingAddress = findViewById(R.id.tv_shipping_address);
-        tvPaymentMethod = findViewById(R.id.tv_payment_method);
-        tvShippingFee = findViewById(R.id.tv_shipping_fee);
-        tvTotalAmount = findViewById(R.id.tv_total_amount);
-        tvItemsCountTitle = findViewById(R.id.tv_items_count_title);
-        rvOrderItems = findViewById(R.id.rv_order_items);
+    void load() {
+        reject.setEnabled(false);
+        confirm.setEnabled(false);
+        fetch(api.sellerOrder(getIntent().getLongExtra(EXTRA_ORDER,0)),title,this::render);
+    }
 
-        ImageView btnMessageBuyer = findViewById(R.id.btn_message_buyer);
-        btnMessageBuyer.setOnClickListener(v ->
-                Toast.makeText(this, "", Toast.LENGTH_SHORT).show());
+    private void label(int id,String value) {
+        ((TextView)findViewById(id)).setText(value);
+    }
 
-        findViewById(R.id.btn_reject).setOnClickListener(v -> {
-            Toast.makeText(this, "Đã từ chối đơn hàng", Toast.LENGTH_SHORT).show();
-            finish();
+    private void render(Order o) {
+        content.setVisibility(View.VISIBLE);
+        title.setText("Đơn hàng #"+o.id);
+        label(R.id.tv_order_status,o.label());
+        label(R.id.tv_placed_date,o.label()+" · "+Order.time(o.createdAt)+(o.completedAt==null ? "" :
+                "\nHoàn thành "+Order.time(o.completedAt)));
+        label(R.id.tv_buyer_name,o.recipientName);
+        label(R.id.tv_buyer_phone,o.recipientPhone);
+        label(R.id.tv_shipping_address,o.addressText);
+        label(R.id.tv_payment_method,("COD".equals(o.paymentMethod) ? "Thanh toán khi nhận hàng" : "Thanh toán mô phỏng")
+                +"\n"+(o.paid ? "Đã thu tiền" : "Chưa thu tiền"));
+        label(R.id.tv_total_amount,MoneyUtil.vnd(o.totalAmount));
+        label(R.id.tv_items_count_title,"Sản phẩm đã đặt ("+o.items.size()+")"+
+                (o.code==null ? "" : "\n"+o.code+" · Giảm "+MoneyUtil.vnd(o.discount)));
+        RecyclerView list = findViewById(R.id.rv_order_items);
+        list.setAdapter(new OrderItemAdapter(o.items));
+        findViewById(R.id.btn_message_buyer).setOnClickListener(v -> {
+            AccountDialog form = dialog("Thông tin người mua");
+            form.note(o.buyerName+"\nNgười nhận: "+o.recipientName+" · "+o.recipientPhone);
+            form.show();
         });
-
-        findViewById(R.id.btn_confirm).setOnClickListener(v -> {
-            Toast.makeText(this, "Đã xác nhận đơn hàng", Toast.LENGTH_SHORT).show();
-            finish();
-        });
-    }
-
-    private void setupToolbar() {
-        ImageView btnBack = findViewById(R.id.btn_back);
-        btnBack.setOnClickListener(v -> finish());
-    }
-
-    private void bindData() {
-        SellerOrder passedOrder = (SellerOrder) getIntent().getSerializableExtra(EXTRA_ORDER);
-        String orderId = (passedOrder != null) ? passedOrder.getOrderId() : "#1024";
-        String date = (passedOrder != null) ? passedOrder.getOrderDate() : "12/10/2023, 14:30";
-        String buyer = (passedOrder != null) ? passedOrder.getBuyerName() : "Alex Johnson";
-        double total = (passedOrder != null) ? passedOrder.getTotalPrice() : 4280000.0;
-
-        tvToolbarTitle.setText("Đơn hàng " + orderId);
-        tvPlacedDate.setText("Đặt lúc: " + date);
-        tvBuyerName.setText(buyer);
-        tvTotalAmount.setText(MoneyUtil.vnd(total));
-        tvOrderStatus.setText(getStatusLabel(passedOrder == null ? SellerOrder.STATUS_NEW : passedOrder.getStatus()));
-
-        List<OrderItem> items = new ArrayList<>();
-        items.add(new OrderItem("Nike React Miler", "EU 42", 4250000.0, 1));
-        items.add(new OrderItem("Nike Air Max 270", "EU 43", 2800000.0, 1));
-
-        tvItemsCountTitle.setText("Sản phẩm đã đặt (" + items.size() + ")");
-        rvOrderItems.setAdapter(new OrderItemAdapter(items));
-    }
-
-    private String getStatusLabel(String status) {
-        if (SellerOrder.STATUS_TO_SHIP.equals(status)) return "Chờ giao hàng";
-        if (SellerOrder.STATUS_SHIPPING.equals(status)) return "Đang giao hàng";
-        if (SellerOrder.STATUS_COMPLETE.equals(status)) return "Hoàn thành";
-        return "Đang chờ xác nhận";
+        reject.setEnabled(o.canCancel);
+        reject.setVisibility(o.canCancel ? View.VISIBLE : View.GONE);
+        reject.setText("PENDING".equals(o.status) ? "Từ chối" : "Hủy đơn");
+        reject.setOnClickListener(v -> change(o,true,this::render));
+        confirm.setText(o.actionLabel());
+        confirm.setEnabled(o.nextStatus!=null);
+        confirm.setOnClickListener(v -> change(o,false,this::render));
     }
 }
