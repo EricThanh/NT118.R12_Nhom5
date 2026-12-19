@@ -2,6 +2,17 @@ const fs = require('node:fs')
 const path = require('node:path')
 const Database = require('better-sqlite3')
 const seed = require('./seed')
+const productImages = require('./product-images')
+
+function attachImages(db, images = productImages) {
+  const update = db.prepare("UPDATE Products SET imageUrl=? WHERE name=? AND (imageUrl IS NULL OR imageUrl='')")
+  for (const [name, url] of Object.entries(images)) {
+    if (!url) continue
+    const parsed = URL.canParse(url) ? new URL(url) : null
+    if (!parsed || parsed.protocol !== 'https:') throw new Error('Ảnh của ' + name + ' phải dùng HTTPS.')
+    update.run(url, name)
+  }
+}
 
 function openDatabase(file) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -18,6 +29,7 @@ function openDatabase(file) {
         db.pragma('user_version = 1')
       }
       seed(db)
+      attachImages(db)
     }).immediate()
     return db
   } catch (error) {
@@ -27,3 +39,4 @@ function openDatabase(file) {
 }
 
 module.exports = openDatabase
+module.exports.attachImages = attachImages

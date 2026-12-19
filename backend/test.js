@@ -539,3 +539,22 @@ test('Khuyến mãi chỉ gửi cho người đang theo dõi đúng shop',async 
   assert.equal((await send()).sent,1)
   assert.equal((await get('/notifications')).items.filter(n=>n.type==='PROMOTION').length,1)
 })
+
+test('Ảnh mẫu chỉ gắn cho sản phẩm chưa có ảnh, từ chối đường dẫn không phải HTTPS', t => {
+  const { db } = fixture(t)
+  const { attachImages } = require('./database')
+  const names = db.prepare('SELECT name FROM Products').all().map(row => row.name)
+  assert.equal(names.length, 24)
+  assert.ok(names.every(name => require('./product-images').hasOwnProperty(name)))
+  assert.equal(db.prepare("SELECT count(*) n FROM Products WHERE imageUrl LIKE 'https://%'").get().n, 24)
+  db.prepare("UPDATE Products SET imageUrl=NULL WHERE name IN ('Giày Nike React Miler','Mũ lưỡi trai','Quần jean xanh')").run()
+  db.prepare("UPDATE Products SET imageUrl='https://shop.example/keep.png' WHERE name='Quần tây'").run()
+  attachImages(db, { 'Giày Nike React Miler': 'https://img.example/react.jpg', 'Quần tây': 'https://img.example/tay.jpg', 'Mũ lưỡi trai': '' })
+  const image = name => db.prepare('SELECT imageUrl u FROM Products WHERE name=?').get(name).u
+  assert.equal(image('Giày Nike React Miler'), 'https://img.example/react.jpg')
+  assert.equal(image('Quần tây'), 'https://shop.example/keep.png')
+  assert.equal(image('Mũ lưỡi trai'), null)
+  assert.throws(() => attachImages(db, { 'Quần jean xanh': 'http://img.example/jean.jpg' }), /HTTPS/)
+  assert.throws(() => attachImages(db, { 'Quần jean xanh': 'file:///C:/jean.jpg' }), /HTTPS/)
+  assert.equal(image('Quần jean xanh'), null)
+})
